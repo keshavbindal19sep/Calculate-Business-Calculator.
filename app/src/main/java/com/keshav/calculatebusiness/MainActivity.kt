@@ -5,244 +5,229 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
-private val Navy = Color(0xFF07152F)
-private val Panel = Color(0xFF102448)
-private val Blue = Color(0xFF168BFF)
-private val Gold = Color(0xFFFFC928)
-private val Ink = Color(0xFFF5F8FF)
-private val Muted = Color(0xFF9EB2D1)
+private val Screen = Color(0xFF101114)
+private val NumberKey = Color(0xFF303136)
+private val FunctionKey = Color(0xFF5A5B60)
+private val OperatorKey = Color(0xFFFF9F0A)
+private val MainText = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CalculateApp() }
+        window.statusBarColor = android.graphics.Color.rgb(16, 17, 20)
+        window.navigationBarColor = android.graphics.Color.rgb(16, 17, 20)
+        setContent { MaterialTheme { CalculateApp() } }
     }
 }
 
 @Composable
 private fun CalculateApp() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var page by remember { mutableStateOf("Calculator") }
     var expression by remember { mutableStateOf("0") }
-    var shownResult by remember { mutableStateOf("") }
-    var gstAmount by remember { mutableStateOf("1000") }
-    var customRate by remember { mutableStateOf("") }
-    var rate by remember { mutableStateOf("18") }
-    var gstMode by remember { mutableStateOf("Add GST") }
-    var taxType by remember { mutableStateOf("CGST + SGST") }
-    val history = remember {
-        mutableStateListOf<String>().apply {
-            context.getSharedPreferences("calculate", 0).getString("history", "")
-                ?.lines()?.filter { it.isNotBlank() }?.let { addAll(it) }
+    var result by remember { mutableStateOf("") }
+    var justCalculated by remember { mutableStateOf(false) }
+
+    fun press(key: String) {
+        when (key) {
+            "AC" -> {
+                expression = "0"
+                result = ""
+                justCalculated = false
+            }
+            "DEL" -> {
+                expression = if (expression.length <= 1) "0" else expression.dropLast(1)
+                if (expression == "-") expression = "0"
+                result = ""
+                justCalculated = false
+            }
+            "=" -> {
+                try {
+                    val value = CalculatorParser(expression).parse()
+                    expression = formatNumber(value)
+                    result = ""
+                    justCalculated = true
+                } catch (_: Exception) {
+                    result = "Error"
+                    justCalculated = false
+                }
+            }
+            "+/-" -> {
+                if (justCalculated) justCalculated = false
+                expression = toggleLastNumberSign(expression)
+                result = ""
+            }
+            else -> {
+                val operators = listOf("+", "-", "*", "/")
+                if (key in operators) {
+                    if (justCalculated) justCalculated = false
+                    if (expression == "0" && key != "-") return
+                    expression = if (expression.last().toString() in operators) {
+                        expression.dropLast(1) + key
+                    } else expression + key
+                } else if (key == "%") {
+                    if (expression.last().isDigit()) expression += "%"
+                } else if (key == ".") {
+                    if (justCalculated) {
+                        expression = "0."
+                        justCalculated = false
+                    } else {
+                        val currentNumber = expression.substringAfterLast(Regex("[+*/-]"))
+                        if (!currentNumber.contains(".")) {
+                            expression += if (expression.last().isDigit()) "." else "0."
+                        }
+                    }
+                } else {
+                    if (justCalculated) {
+                        expression = key
+                        justCalculated = false
+                    } else {
+                        expression = if (expression == "0") key else expression + key
+                    }
+                }
+                result = ""
+            }
         }
     }
 
-    fun saveHistory(item: String) {
-        history.add(0, item)
-        while (history.size > 50) history.removeAt(history.lastIndex)
-        context.getSharedPreferences("calculate", 0).edit()
-            .putString("history", history.joinToString("\n")).apply()
-    }
+    val keys = listOf(
+        listOf("AC", "+/-", "%", "/"),
+        listOf("7", "8", "9", "*"),
+        listOf("4", "5", "6", "-"),
+        listOf("1", "2", "3", "+"),
+        listOf("DEL", "0", ".", "=")
+    )
 
-    val bg = Modifier.fillMaxSize().background(Navy)
-    Column(bg.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("CALCULATE", color = Ink, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                Text("Simple. Smart. Accurate.", color = Muted, fontSize = 12.sp)
-            }
-            TextButton(onClick = { page = if (page == "History") "Calculator" else "History" }) {
-                Text(if (page == "History") "Calculator" else "History", color = Gold)
-            }
-        }
-        if (page == "History") {
-            Text("Calculation History", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            if (history.isEmpty()) Text("No calculations yet.", color = Muted)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                items(history) { item ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-                        Text(item, color = Ink, modifier = Modifier.padding(14.dp), fontSize = 14.sp)
-                    }
-                }
-            }
-            OutlinedButton(onClick = {
-                history.clear()
-                context.getSharedPreferences("calculate", 0).edit().remove("history").apply()
-            }, modifier = Modifier.fillMaxWidth()) { Text("Clear history", color = Gold) }
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Calculator", "GST").forEach { tab ->
-                    val selected = page == tab
-                    Button(
-                        onClick = { page = tab },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (selected) Blue else Panel,
-                            contentColor = Ink
-                        ),
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text(tab, fontWeight = FontWeight.Bold) }
-                }
-            }
-            if (page == "Calculator") {
-                Card(
-                    modifier = Modifier.fillMaxWidth().weight(0.85f),
-                    colors = CardDefaults.cardColors(containerColor = Panel),
-                    shape = RoundedCornerShape(22.dp)
-                ) {
-                    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.End) {
-                        Text("STANDARD CALCULATOR", color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp)
-                        Spacer(Modifier.height(16.dp))
-                        Text(expression, color = Ink, fontSize = 34.sp, textAlign = TextAlign.End, maxLines = 2)
-                        Spacer(Modifier.height(8.dp))
-                        Text(shownResult, color = Gold, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                val rows = listOf(
-                    listOf("AC", "DEL", "%", "÷"),
-                    listOf("7", "8", "9", "×"),
-                    listOf("4", "5", "6", "−"),
-                    listOf("1", "2", "3", "+"),
-                    listOf("(", "0", ".", "=")
+    Surface(modifier = Modifier.fillMaxSize(), color = Screen) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Calculate",
+                color = Color(0xFFB8B8BC),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1.5f).fillMaxWidth().padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.Bottom,
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = expression.replace("*", "×").replace("/", "÷"),
+                    color = MainText,
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.Light,
+                    textAlign = TextAlign.End,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-                rows.forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (result.isNotEmpty()) {
+                    Text(
+                        text = result,
+                        color = Color(0xFFB8B8BC),
+                        fontSize = 25.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(4f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                keys.forEach { row ->
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
                         row.forEach { key ->
-                            val isAction = key in listOf("÷", "×", "−", "+", "=")
-                            val isUtility = key in listOf("AC", "DEL", "%", "(", ")")
+                            val isOperator = key in listOf("/", "*", "-", "+", "=")
+                            val isFunction = key in listOf("AC", "+/-", "%", "DEL")
                             Button(
-                                onClick = {
-                                    when (key) {
-                                        "AC" -> { expression = "0"; shownResult = "" }
-                                        "DEL" -> { expression = if (expression.length <= 1) "0" else expression.dropLast(1); shownResult = "" }
-                                        "=" -> {
-                                            try {
-                                                val value = ExpressionParser(expression).parse()
-                                                shownResult = format(value)
-                                                saveHistory("$expression = $shownResult")
-                                                expression = shownResult
-                                            } catch (_: Exception) { shownResult = "Invalid expression" }
-                                        }
-                                        else -> {
-                                            val token = when (key) { "÷" -> "/"; "×" -> "*"; "−" -> "-"; else -> key }
-                                            expression = if (expression == "0" && token !in listOf(".", "+", "-", "*", "/", "%")) token
-                                                else expression + token
-                                            shownResult = ""
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.weight(1f).height(62.dp),
-                                shape = RoundedCornerShape(18.dp),
+                                onClick = { press(key) },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = when {
-                                        key == "=" -> Gold
-                                        isAction -> Blue
-                                        isUtility -> Color(0xFF203B66)
-                                        else -> Panel
+                                        isOperator -> OperatorKey
+                                        isFunction -> FunctionKey
+                                        else -> NumberKey
                                     },
-                                    contentColor = if (key == "=") Navy else Ink
+                                    contentColor = MainText
                                 ),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text(key, fontSize = if (key.length > 2) 17.sp else 22.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = when (key) {
+                                        "*" -> "×"
+                                        "/" -> "÷"
+                                        else -> key
+                                    },
+                                    fontSize = if (key.length > 2) 17.sp else 25.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
                         }
                     }
                 }
-            } else {
-                Text("GST Calculator", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = gstAmount, onValueChange = { gstAmount = it },
-                    label = { Text("Amount (₹)") }, modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true
-                )
-                Text("GST rate", color = Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("0", "5", "18", "40", "Custom").forEach { r ->
-                        FilterChip(selected = rate == r, onClick = { rate = r }, label = { Text(if (r == "Custom") r else "$r%") })
-                    }
-                }
-                if (rate == "Custom") OutlinedTextField(
-                    customRate, { customRate = it }, label = { Text("Custom GST %") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(), singleLine = true
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Add GST", "Remove GST").forEach { m ->
-                        FilterChip(selected = gstMode == m, onClick = { gstMode = m }, label = { Text(m) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("CGST + SGST", "IGST").forEach { t ->
-                        FilterChip(selected = taxType == t, onClick = { taxType = t }, label = { Text(t) })
-                    }
-                }
-                val amount = gstAmount.toDoubleOrNull() ?: 0.0
-                val gstRate = if (rate == "Custom") customRate.toDoubleOrNull() ?: 0.0 else rate.toDoubleOrNull() ?: 0.0
-                val base = if (gstMode == "Add GST" || gstRate == 0.0) amount else amount / (1 + gstRate / 100)
-                val tax = if (gstMode == "Add GST") amount * gstRate / 100 else amount - base
-                val total = if (gstMode == "Add GST") amount + tax else amount
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GLine("Base amount", base)
-                        GLine("GST amount", tax)
-                        if (taxType == "IGST") GLine("IGST ($gstRate%)", tax)
-                        else {
-                            GLine("CGST (${formatRate(gstRate / 2)}%)", tax / 2)
-                            GLine("SGST (${formatRate(gstRate / 2)}%)", tax / 2)
-                        }
-                        HorizontalDivider(color = Muted)
-                        GLine(if (gstMode == "Add GST") "Total including GST" else "Amount before GST", total, true)
-                    }
-                }
-                Button(onClick = { saveHistory("$gstMode | ₹${formatRate(amount)} | GST $gstRate% | Total ₹${formatRate(total)}") }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Save GST calculation to history")
-                }
             }
         }
     }
 }
 
-@Composable
-private fun GLine(label: String, value: Double, strong: Boolean = false) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = if (strong) Gold else Muted, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal)
-        Text("₹${formatRate(value)}", color = Ink, fontWeight = FontWeight.Bold)
+private fun toggleLastNumberSign(input: String): String {
+    if (input.isEmpty() || input == "0") return "-0"
+    var start = input.length - 1
+    while (start >= 0 && (input[start].isDigit() || input[start] == '.')) start--
+    val numberStart = start + 1
+    if (numberStart >= input.length) return input
+    val hasUnaryMinus = start >= 0 && input[start] == '-' &&
+        (start == 0 || input[start - 1] in "+-*/")
+    return if (hasUnaryMinus) {
+        input.removeRange(start, start + 1)
+    } else {
+        input.substring(0, numberStart) + "-" + input.substring(numberStart)
     }
 }
 
-private fun formatRate(value: Double): String = String.format(Locale.US, "%.2f", value)
-private fun format(value: Double): String {
-    if (!value.isFinite()) throw ArithmeticException("Not finite")
-    return if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%.8f", value).trimEnd('0').trimEnd('.')
+private fun formatNumber(value: Double): String {
+    if (!value.isFinite()) throw ArithmeticException("Invalid result")
+    if (value == 0.0) return "0"
+    return if (value % 1.0 == 0.0 && value >= Long.MIN_VALUE.toDouble() && value <= Long.MAX_VALUE.toDouble()) {
+        value.toLong().toString()
+    } else {
+        String.format(Locale.US, "%.8f", value).trimEnd('0').trimEnd('.')
+    }
 }
 
-private class ExpressionParser(private val input: String) {
-    private var pos = 0
+private class CalculatorParser(private val input: String) {
+    private var position = 0
+
     fun parse(): Double {
         val value = expression()
         skipSpaces()
-        if (pos != input.length || !value.isFinite()) throw IllegalArgumentException("Invalid")
+        if (position != input.length || !value.isFinite()) throw IllegalArgumentException("Invalid")
         return value
     }
+
     private fun expression(): Double {
         var value = term()
         while (true) {
@@ -254,6 +239,7 @@ private class ExpressionParser(private val input: String) {
             }
         }
     }
+
     private fun term(): Double {
         var value = factor()
         while (true) {
@@ -265,35 +251,39 @@ private class ExpressionParser(private val input: String) {
             }
         }
     }
+
     private fun factor(): Double {
         skipSpaces()
         if (take('+')) return factor()
         if (take('-')) return -factor()
-        var value = if (take('(')) {
-            val nested = expression()
-            skipSpaces()
-            if (!take(')')) throw IllegalArgumentException("Missing )")
-            nested
-        } else number()
+        var value = number()
         skipSpaces()
         if (take('%')) value /= 100.0
         return value
     }
+
     private fun number(): Double {
         skipSpaces()
-        val start = pos
+        val start = position
         var dots = 0
-        while (pos < input.length && (input[pos].isDigit() || input[pos] == '.')) {
-            if (input[pos] == '.') dots++
+        while (position < input.length && (input[position].isDigit() || input[position] == '.')) {
+            if (input[position] == '.') dots++
             if (dots > 1) throw IllegalArgumentException("Invalid number")
-            pos++
+            position++
         }
-        if (start == pos) throw IllegalArgumentException("Number expected")
-        return input.substring(start, pos).toDouble()
+        if (start == position) throw IllegalArgumentException("Number expected")
+        return input.substring(start, position).toDouble()
     }
-    private fun take(c: Char): Boolean {
-        if (pos < input.length && input[pos] == c) { pos++; return true }
+
+    private fun take(char: Char): Boolean {
+        if (position < input.length && input[position] == char) {
+            position++
+            return true
+        }
         return false
     }
-    private fun skipSpaces() { while (pos < input.length && input[pos].isWhitespace()) pos++ }
+
+    private fun skipSpaces() {
+        while (position < input.length && input[position].isWhitespace()) position++
+    }
 }
