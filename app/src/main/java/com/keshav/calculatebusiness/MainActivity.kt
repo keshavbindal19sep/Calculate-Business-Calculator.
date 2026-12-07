@@ -87,7 +87,7 @@ private fun CalculateApp() {
                         expression = "0."
                         justCalculated = false
                     } else {
-                        val currentNumber = expression.substringAfterLast(Regex("[+*/-]"))
+                        val currentNumber = expression.substring((expression.indexOfLast { it in "+-*/" } + 1).coerceAtLeast(0))
                         if (!currentNumber.contains(".")) {
                             expression += if (expression.last().isDigit()) "." else "0."
                         }
@@ -119,7 +119,7 @@ private fun CalculateApp() {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Calculate",
+                text = "Calculator",
                 color = Color(0xFFB8B8BC),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
